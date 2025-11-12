@@ -1,9 +1,0 @@
-﻿{
-    "$schema": "https://aka.ms/azure-quickstart-templates-metadata-schema#",
-    "type": "ManagedApplication",
-    "itemDisplayName": "Azure Automation Lab",
-    "summary": "Azure Automation",
-    "description": "This template deploys a new Azure Automation lab environment.",
-    "githubUsername": "placeholder",
-    "dateUpdated": "2021-03-24"
-}
