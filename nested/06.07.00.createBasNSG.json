@@ -1,0 +1,35 @@
+﻿{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "location": {
+      "type": "string",
+      "metadata": {
+        "description": "Selected region where resources will be deployed."
+      }
+    },
+    "nsgBastion": {
+      "type": "string",
+      "metadata": {
+        "description": "Name of bastion host."
+      }
+    }
+  },
+  "variables": {},
+  "resources": [
+    {
+      "comments": "06.06.00.createBasNSG",
+      "name": "[concat(parameters('nsgBastion'))]",
+      "type": "Microsoft.Network/networkSecurityGroups",
+      "apiVersion": "2017-10-01",
+      "location": "[parameters('location')]",
+      "properties": {}
+    }
+  ],
+  "outputs": {
+    "nsgBasId": {
+      "type": "string",
+      "value": "[resourceId('Microsoft.Network/networkSecurityGroups',parameters('nsgBastion'))]"
+    }
+  }
+}
