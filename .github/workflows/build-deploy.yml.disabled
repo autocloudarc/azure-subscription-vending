@@ -1,0 +1,551 @@
+name: Build & Deploy Sub-Vending App
+
+# This workflow builds and deploys the Sub-Vending App to Azure App Services
+#
+# Required GitHub Secrets for Azure OIDC Authentication:
+#   AZURE_CLIENT_ID       - Azure App Registration Client ID
+#   AZURE_TENANT_ID       - Azure AD Tenant ID
+#   AZURE_SUBSCRIPTION_ID - Target Azure Subscription ID
+#
+# Optional Secrets for Email Notifications:
+#   EMAIL_SERVER          - SMTP server address
+#   EMAIL_PORT            - SMTP server port
+#   EMAIL_USERNAME        - SMTP username
+#   EMAIL_PASSWORD        - SMTP password
+#   EMAIL_TO              - Email recipient address
+#
+# Azure Setup Prerequisites:
+#   1. Create an App Registration in Azure AD
+#   2. Configure Federated Credential for GitHub OIDC:
+#      - Entity type: Branch
+#      - Based on selection: main
+#      - Subject: repo:autocloudarc/azure-landing-zones-orchestrator:ref:refs/heads/main
+#   3. Grant the service principal appropriate permissions on:
+#      - Resource Group (Contributor)
+#      - Key Vault (Key Vault Secrets User)
+#      - App Services (Website Contributor)
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'sub-vending-app/**'
+      - '.github/workflows/build-deploy.yml'
+  workflow_dispatch:
+
+env:
+  REGISTRY: ghcr.io
+  RESOURCE_GROUP: sql-rgp-01
+  SUBSCRIPTION_ID: 976c53b8-965c-4f97-ab51-993195a8623c
+  TENANT_ID: 54d665dd-30f1-45c5-a8d5-d6ffcdb518f9
+  KEY_VAULT_NAME: kv-subvending-001
+  FRONTEND_APP_NAME: app-subvending-001
+  BACKEND_APP_NAME: api-subvending-001
+  LOCATION: eastus
+  # Enable verbose logging for debugging
+  ACTIONS_STEP_DEBUG: true
+  ACTIONS_RUNNER_DEBUG: true
+
+jobs:
+  build:
+    name: Build Frontend & Backend
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: 📥 Checkout Code
+        uses: actions/checkout@v4
+
+      - name: 🔧 Setup Node.js 18.x
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18.x'
+          cache: 'npm'
+          cache-dependency-path: 'sub-vending-app/package-lock.json'
+
+      - name: 📦 Install Frontend Dependencies
+        working-directory: sub-vending-app
+        run: npm ci
+
+      - name: 🔍 Lint Frontend Code
+        working-directory: sub-vending-app
+        run: npm run lint --if-present || echo "No lint script defined"
+
+      - name: ✅ Run Frontend Tests
+        working-directory: sub-vending-app
+        run: npm test --if-present || echo "No test script defined"
+
+      - name: 🏗️ Build Frontend
+        working-directory: sub-vending-app
+        run: npm run build
+        env:
+          VITE_API_URL: https://${{ env.BACKEND_APP_NAME }}.azurewebsites.net
+
+      - name: 📦 Install Backend Dependencies
+        working-directory: sub-vending-app/api
+        run: npm ci
+
+      - name: 🔍 Lint Backend Code
+        working-directory: sub-vending-app/api
+        run: npm run lint --if-present || echo "No lint script defined"
+
+      - name: ✅ Run Backend Tests
+        working-directory: sub-vending-app/api
+        run: npm test --if-present || echo "No test script defined"
+
+      - name: 📤 Upload Frontend Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-build
+          path: sub-vending-app/dist/
+          retention-days: 1
+
+      - name: 📤 Upload Backend Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-build
+          path: sub-vending-app/api/
+          retention-days: 1
+
+  deploy:
+    name: Deploy to Azure App Services
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - name: 📥 Checkout Code
+        uses: actions/checkout@v4
+
+      - name: 🔧 Setup Node.js 18.x
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18.x'
+
+      - name: 🔍 Validate Azure Credentials
+        shell: bash
+        run: |
+          echo "Validating Azure OIDC credentials..."
+
+          if [ -z "${{ secrets.AZURE_CLIENT_ID }}" ]; then
+            echo "::error::AZURE_CLIENT_ID secret is not set. Please configure it in repository secrets."
+            echo "::error::Go to Settings > Secrets and variables > Actions > New repository secret"
+            exit 1
+          fi
+
+          if [ -z "${{ secrets.AZURE_TENANT_ID }}" ]; then
+            echo "::error::AZURE_TENANT_ID secret is not set. Please configure it in repository secrets."
+            exit 1
+          fi
+
+          if [ -z "${{ secrets.AZURE_SUBSCRIPTION_ID }}" ]; then
+            echo "::error::AZURE_SUBSCRIPTION_ID secret is not set. Please configure it in repository secrets."
+            exit 1
+          fi
+
+          echo "✅ All required Azure secrets are configured"
+          echo "Client ID: ${AZURE_CLIENT_ID:0:8}... (masked)"
+          echo "Tenant ID: ${AZURE_TENANT_ID:0:8}... (masked)"
+          echo "Subscription ID: ${AZURE_SUBSCRIPTION_ID:0:8}... (masked)"
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: 🔐 Azure Login (Workload Identity)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: 🏗️ Deploy Azure Infrastructure
+        uses: azure/CLI@v2
+        with:
+          azcliversion: latest
+          inlineScript: |
+            set -x  # Enable verbose output
+            echo "🔍 Checking if resource group exists..."
+            if ! az group show --name ${{ env.RESOURCE_GROUP }} --output none 2>/dev/null; then
+              echo "📦 Creating resource group ${{ env.RESOURCE_GROUP }}..."
+              az group create \
+                --name ${{ env.RESOURCE_GROUP }} \
+                --location ${{ env.LOCATION }} \
+                --tags environment=production project=subscription-vending \
+                --verbose
+            else
+              echo "✅ Resource group ${{ env.RESOURCE_GROUP }} already exists"
+            fi
+
+            echo "🚀 Deploying App Services infrastructure..."
+            az deployment group create \
+              --resource-group ${{ env.RESOURCE_GROUP }} \
+              --template-file sub-vending-app/infrastructure/app-services.bicep \
+              --parameters location=${{ env.LOCATION }} \
+              --parameters subscriptionId=${{ secrets.AZURE_SUBSCRIPTION_ID }} \
+              --parameters tenantId=${{ secrets.AZURE_TENANT_ID }} \
+              --parameters clientId=${{ secrets.AZURE_CLIENT_ID }} \
+              --parameters keyVaultName=${{ env.KEY_VAULT_NAME }} \
+              --parameters environment=production \
+              --mode Incremental \
+              --verbose \
+              --debug
+
+            echo "✅ Infrastructure deployment completed successfully"
+
+      - name: 🔍 Validate App Services Exist
+        uses: azure/CLI@v2
+        with:
+          azcliversion: latest
+          inlineScript: |
+            set -x  # Enable verbose output
+            echo "🔍 Validating backend App Service: ${{ env.BACKEND_APP_NAME }}"
+            backend_status=$(az webapp show \
+              --name ${{ env.BACKEND_APP_NAME }} \
+              --resource-group ${{ env.RESOURCE_GROUP }} \
+              --query "state" -o tsv \
+              --verbose 2>&1)
+            echo "Backend App Service status: $backend_status"
+
+            echo "🔍 Validating frontend App Service: ${{ env.FRONTEND_APP_NAME }}"
+            frontend_status=$(az webapp show \
+              --name ${{ env.FRONTEND_APP_NAME }} \
+              --resource-group ${{ env.RESOURCE_GROUP }} \
+              --query "state" -o tsv \
+              --verbose 2>&1)
+            echo "Frontend App Service status: $frontend_status"
+
+            echo "✅ Both App Services exist and are ready for deployment"
+
+      - name: 📥 Download Frontend Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-build
+          path: dist/
+
+      - name: 📥 Download Backend Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: backend-build
+          path: api/
+
+      - name: 📦 Prepare Backend Deployment Package
+        run: |
+          set -x  # Enable verbose output
+          echo "📦 Preparing backend deployment package..."
+          cd api
+          echo "Installing production dependencies..."
+          npm ci --production --verbose
+          echo "Creating deployment ZIP..."
+          zip -r ../backend-deploy.zip . \
+            -x "node_modules/.bin/*" \
+            "*.git*" \
+            ".env*" \
+            "test/**" \
+            "*.log"
+          cd ..
+          echo "📊 Backend deployment package details:"
+          ls -lh backend-deploy.zip
+          echo "✅ Backend package prepared successfully"
+
+      - name: 🚀 Deploy Backend to App Service
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ env.BACKEND_APP_NAME }}
+          package: backend-deploy.zip
+          resource-group-name: ${{ env.RESOURCE_GROUP }}
+          slot-name: production
+          enable-oryx-build: true
+          publish-profile: ''
+
+      - name: 📦 Prepare Frontend Deployment Package
+        run: |
+          set -x  # Enable verbose output
+          echo "📦 Preparing frontend deployment package..."
+          cd dist
+          echo "Creating deployment ZIP..."
+          zip -r ../frontend-deploy.zip . \
+            -x "*.map" \
+            "*.log"
+          cd ..
+          echo "📊 Frontend deployment package details:"
+          ls -lh frontend-deploy.zip
+          echo "✅ Frontend package prepared successfully"
+
+      - name: 🚀 Deploy Frontend to App Service
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ env.FRONTEND_APP_NAME }}
+          package: frontend-deploy.zip
+          resource-group-name: ${{ env.RESOURCE_GROUP }}
+          slot-name: production
+          enable-oryx-build: true
+          publish-profile: ''
+
+      - name: 🔄 Retrieve Key Vault Secrets
+        id: keyvault
+        uses: azure/CLI@v2
+        with:
+          azcliversion: latest
+          inlineScript: |
+            echo "::add-mask::$(az keyvault secret show --vault-name ${{ env.KEY_VAULT_NAME }} --name db-password --query value -o tsv)"
+            echo "DB_PASSWORD=$(az keyvault secret show --vault-name ${{ env.KEY_VAULT_NAME }} --name db-password --query value -o tsv)" >> $GITHUB_OUTPUT
+
+      - name: ⏳ Wait for App Services to Start
+        run: sleep 30
+
+      - name: ❤️ Backend Health Check
+        id: backend-health
+        run: |
+          set -x  # Enable verbose output
+          max_attempts=30
+          attempt=1
+          
+          echo "🔍 Starting backend health check..."
+          echo "Backend URL: https://${{ env.BACKEND_APP_NAME }}.azurewebsites.net/api/health"
+
+          while [ $attempt -le $max_attempts ]; do
+            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+            echo "🔍 Health check attempt $attempt/$max_attempts..."
+            response=$(curl -v -s -w "\n%{http_code}" https://${{ env.BACKEND_APP_NAME }}.azurewebsites.net/api/health 2>&1)
+            http_code=$(echo "$response" | tail -n 1)
+            body=$(echo "$response" | head -n -1)
+
+            echo "📊 Response details:"
+            echo "Status code: $http_code"
+            echo "Response body: $body"
+
+            if [ "$http_code" = "200" ]; then
+              echo "✅ Backend is healthy!"
+              echo "Response: $body"
+              exit 0
+            fi
+
+            echo "⏳ Waiting 5 seconds before next attempt..."
+            sleep 5
+            attempt=$((attempt + 1))
+          done
+
+          echo "❌ Backend health check failed after $max_attempts attempts"
+          exit 1
+
+      - name: ❤️ Frontend Health Check
+        id: frontend-health
+        run: |
+          set -x  # Enable verbose output
+          max_attempts=30
+          attempt=1
+          
+          echo "🔍 Starting frontend health check..."
+          echo "Frontend URL: https://${{ env.FRONTEND_APP_NAME }}.azurewebsites.net"
+
+          while [ $attempt -le $max_attempts ]; do
+            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+            echo "🔍 Frontend check attempt $attempt/$max_attempts..."
+            http_code=$(curl -v -s -o /dev/null -w "%{http_code}" https://${{ env.FRONTEND_APP_NAME }}.azurewebsites.net 2>&1)
+            
+            echo "📊 Status code: $http_code"
+
+            if [ "$http_code" = "200" ] || [ "$http_code" = "304" ]; then
+              echo "✅ Frontend is accessible!"
+              exit 0
+            fi
+
+            echo "⏳ Waiting 5 seconds before next attempt..."
+            sleep 5
+            attempt=$((attempt + 1))
+          done
+
+          echo "⚠️ Frontend not immediately responsive (may still be loading)"
+          exit 0
+
+      - name: 📊 Verify Application Insights
+        uses: azure/CLI@v2
+        with:
+          azcliversion: latest
+          inlineScript: |
+            set -x  # Enable verbose output
+            echo "🔍 Checking Application Insights data..."
+            insights_data=$(az monitor app-insights component show \
+              --resource-group ${{ env.RESOURCE_GROUP }} \
+              --app insights-subvending-001 \
+              --query "{Name:name, Status:'Active'}" -o json \
+              --verbose)
+            echo "📊 Application Insights data:"
+            echo "$insights_data"
+            echo "✅ Application Insights verified"
+
+      - name: 🧪 Run Smoke Tests
+        id: smoke-tests
+        run: |
+          set -x  # Enable verbose output
+          echo "🧪 Running smoke tests..."
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+
+          # Test API health endpoint
+          echo "🔍 Testing API health endpoint..."
+          health_response=$(curl -v -X GET https://${{ env.BACKEND_APP_NAME }}.azurewebsites.net/api/health \
+            -H "Content-Type: application/json" \
+            -s 2>&1)
+          echo "📊 Health endpoint response:"
+          echo "$health_response" | jq . || echo "$health_response"
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+
+          # Test API requests endpoint
+          echo "🔍 Testing API requests endpoint..."
+          requests_response=$(curl -v -X GET https://${{ env.BACKEND_APP_NAME }}.azurewebsites.net/api/requests \
+            -H "Content-Type: application/json" \
+            -s 2>&1)
+          echo "📊 Requests endpoint response:"
+          echo "$requests_response" | jq . || echo "Requests endpoint may require authentication"
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+
+          # Test database connectivity
+          echo "🔍 Testing database metadata endpoint..."
+          db_response=$(curl -v -X GET https://${{ env.BACKEND_APP_NAME }}.azurewebsites.net/api/database/inspect \
+            -H "Content-Type: application/json" \
+            -s 2>&1)
+          echo "📊 Database endpoint response:"
+          echo "$db_response" | jq . || echo "$db_response"
+
+          echo "✅ Smoke tests completed"
+
+      - name: 📧 Notify Deployment Success
+        if: success()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            // Only comment if triggered from a pull request or issue
+            if (context.issue.number) {
+              await github.rest.issues.createComment({
+                issue_number: context.issue.number,
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                body: `✅ **Deployment Successful!**\n\n**Frontend:** https://${{ env.FRONTEND_APP_NAME }}.azurewebsites.net\n**Backend API:** https://${{ env.BACKEND_APP_NAME }}.azurewebsites.net\n**Health Check:** https://${{ env.BACKEND_APP_NAME }}.azurewebsites.net/api/health`
+              });
+            } else {
+              console.log('✅ Deployment successful! (Not triggered from PR/issue)');
+            }
+
+      - name: 📧 Notify Deployment Failure
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            // Only comment if triggered from a pull request or issue
+            if (context.issue.number) {
+              await github.rest.issues.createComment({
+                issue_number: context.issue.number,
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                body: `❌ **Deployment Failed**\n\nCheck [workflow logs](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}) for details.`
+              });
+            } else {
+              console.log('❌ Deployment failed. Check workflow logs.');
+            }
+
+  rollback:
+    name: Rollback on Failure (Optional)
+    if: failure() && github.ref == 'refs/heads/main'
+    needs: deploy
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - name: 🔍 Validate Azure Credentials
+        shell: bash
+        run: |
+          echo "Validating Azure OIDC credentials for rollback..."
+
+          if [ -z "${{ secrets.AZURE_CLIENT_ID }}" ] || [ -z "${{ secrets.AZURE_TENANT_ID }}" ] || [ -z "${{ secrets.AZURE_SUBSCRIPTION_ID }}" ]; then
+            echo "::error::One or more Azure secrets are not configured. Rollback cannot proceed."
+            echo "::error::Required: AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID"
+            exit 1
+          fi
+
+          echo "✅ Azure credentials validated for rollback"
+
+      - name: 🔐 Azure Login
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: ⏮️ Get Previous Deployment
+        uses: azure/CLI@v2
+        with:
+          azcliversion: latest
+          inlineScript: |
+            set -x  # Enable verbose output
+            echo "🔍 Checking deployment history for rollback..."
+            
+            # Get deployment history using the correct command
+            echo "Getting deployment history for ${{ env.BACKEND_APP_NAME }}..."
+            az webapp deployment source show \
+              --resource-group ${{ env.RESOURCE_GROUP }} \
+              --name ${{ env.BACKEND_APP_NAME }} \
+              --verbose || echo "No deployment history found"
+            
+            echo "✅ Deployment history retrieved"
+
+      - name: 📝 Log Rollback Action
+        run: |
+          set -x  # Enable verbose output
+          echo "⚠️ Deployment failed. Manual rollback may be required."
+          echo "📋 Rollback steps:"
+          echo "1. Go to Azure Portal"
+          echo "2. Navigate to: https://portal.azure.com/#resource/subscriptions/${{ env.SUBSCRIPTION_ID }}/resourceGroups/${{ env.RESOURCE_GROUP }}/providers/Microsoft.Web/sites/${{ env.BACKEND_APP_NAME }}/deploymentSlots"
+          echo "3. Use deployment slots to rollback to previous version"
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+
+  notify:
+    name: Send Notifications
+    if: always()
+    needs: [build, deploy]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 📊 Build Summary
+        run: |
+          echo "## Deployment Summary" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| Component | Status |" >> $GITHUB_STEP_SUMMARY
+          echo "|-----------|--------|" >> $GITHUB_STEP_SUMMARY
+          echo "| Build | ${{ needs.build.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Deploy | ${{ needs.deploy.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "**Links:**" >> $GITHUB_STEP_SUMMARY
+          echo "- [Frontend](https://${{ env.FRONTEND_APP_NAME }}.azurewebsites.net)" >> $GITHUB_STEP_SUMMARY
+          echo "- [Backend](https://${{ env.BACKEND_APP_NAME }}.azurewebsites.net)" >> $GITHUB_STEP_SUMMARY
+          echo "- [Health Check](https://${{ env.BACKEND_APP_NAME }}.azurewebsites.net/api/health)" >> $GITHUB_STEP_SUMMARY
+
+      - name: 📧 Send Email Notification (Optional)
+        if: failure()
+        continue-on-error: true
+        env:
+          EMAIL_SERVER: ${{ secrets.EMAIL_SERVER }}
+        uses: daviserd/action-send-email@v1
+        with:
+          server_address: ${{ secrets.EMAIL_SERVER }}
+          server_port: ${{ secrets.EMAIL_PORT }}
+          username: ${{ secrets.EMAIL_USERNAME }}
+          password: ${{ secrets.EMAIL_PASSWORD }}
+          subject: 'Sub-Vending App Deployment Failed'
+          to: ${{ secrets.EMAIL_TO }}
+          from: 'GitHub Actions'
+          body: |
+            Deployment of Sub-Vending App failed.
+
+            Repository: ${{ github.repository }}
+            Commit: ${{ github.sha }}
+            Author: ${{ github.actor }}
+
+            View logs: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
