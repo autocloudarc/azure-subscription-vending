@@ -74,12 +74,12 @@ Navigate to the scripts directory and run:
 
 ```powershell
 cd ../scripts
-.\Deploy-AppServices.ps1 -SubscriptionId "976c53b8-965c-4f97-ab51-993195a8623c"
+.\Deploy-AppServices.ps1 -SubscriptionId "dee9fea3-65b6-45ad-8b44-f38b05c31fa9"
 ```
 
 **With WhatIf (preview mode):**
 ```powershell
-.\Deploy-AppServices.ps1 -SubscriptionId "976c53b8-965c-4f97-ab51-993195a8623c" -WhatIf
+.\Deploy-AppServices.ps1 -SubscriptionId "dee9fea3-65b6-45ad-8b44-f38b05c31fa9" -WhatIf
 ```
 
 ### Option 2: Using Azure CLI Directly
@@ -87,13 +87,13 @@ cd ../scripts
 1. **Login to Azure:**
    ```bash
    az login
-   az account set --subscription "976c53b8-965c-4f97-ab51-993195a8623c"
+   az account set --subscription "dee9fea3-65b6-45ad-8b44-f38b05c31fa9"
    ```
 
 2. **Validate template:**
    ```bash
    az deployment group validate \
-     --resource-group sql-rgp-01 \
+     --resource-group rg-ops-tier-dev \
      --template-file app-services.bicep \
      --parameters app-services.bicepparam
    ```
@@ -101,7 +101,7 @@ cd ../scripts
 3. **Deploy:**
    ```bash
    az deployment group create \
-     --resource-group sql-rgp-01 \
+     --resource-group rg-ops-tier-dev \
      --template-file app-services.bicep \
      --parameters app-services.bicepparam \
      --name deploy-app-services-$(date +%Y%m%d%H%M%S)
@@ -110,14 +110,14 @@ cd ../scripts
 4. **View outputs:**
    ```bash
    az deployment group show \
-     --resource-group sql-rgp-01 \
+     --resource-group rg-ops-tier-dev \
      --name <deployment-name> \
      --query properties.outputs
    ```
 
 ### Option 3: Using Azure Portal
 
-1. Navigate to **Resource Groups** → **sql-rgp-01**
+1. Navigate to **Resource Groups** → **rg-ops-tier-dev**
 2. Click **Deployments** → **Create deployment**
 3. Choose **Build your own template in the editor**
 4. Upload `app-services.bicep`
@@ -147,7 +147,7 @@ Edit `app-services.bicepparam` to customize deployment:
 
 ```bicep
 param location = 'eastus'                    // Azure region
-param resourceGroupName = 'sql-rgp-01'       // Resource group
+param resourceGroupName = 'rg-ops-tier-dev'  // Resource group
 param subscriptionId = '<your-sub-id>'       // Azure subscription
 param keyVaultName = 'kv-subvending-001'     // Key Vault name
 param databaseServer = 'svr-ghc-01.database.windows.net'
@@ -243,7 +243,7 @@ To update existing resources:
 
 # Or using Azure CLI
 az deployment group create \
-  --resource-group sql-rgp-01 \
+  --resource-group rg-ops-tier-dev \
   --template-file app-services.bicep \
   --parameters app-services.bicepparam \
   --mode Incremental
@@ -260,7 +260,7 @@ az deployment group create \
 ```bash
 # Check App Services exist
 az webapp list \
-  --resource-group sql-rgp-01 \
+  --resource-group rg-ops-tier-dev \
   --query "[].{Name:name, State:state, URL:defaultHostName}" \
   -o table
 
@@ -277,13 +277,13 @@ curl -I https://app-subvending-001.azurewebsites.net
 # Get backend Managed Identity
 az webapp identity show \
   --name api-subvending-001 \
-  --resource-group sql-rgp-01 \
+  --resource-group rg-ops-tier-dev \
   --query principalId -o tsv
 
 # Get frontend Managed Identity
 az webapp identity show \
   --name app-subvending-001 \
-  --resource-group sql-rgp-01 \
+  --resource-group rg-ops-tier-dev \
   --query principalId -o tsv
 ```
 
@@ -295,11 +295,11 @@ az webapp identity show \
 
 ```bash
 # Check if App Services exist
-az webapp show --name api-subvending-001 --resource-group sql-rgp-01
-az webapp show --name app-subvending-001 --resource-group sql-rgp-01
+az webapp show --name api-subvending-001 --resource-group rg-ops-tier-dev
+az webapp show --name app-subvending-001 --resource-group rg-ops-tier-dev
 
 # Delete if needed (CAUTION: deletes all data)
-az webapp delete --name api-subvending-001 --resource-group sql-rgp-01
+az webapp delete --name api-subvending-001 --resource-group rg-ops-tier-dev
 ```
 
 ### Issue: Bicep validation fails
@@ -309,7 +309,7 @@ az webapp delete --name api-subvending-001 --resource-group sql-rgp-01
 ```bash
 # Validate template
 az deployment group validate \
-  --resource-group sql-rgp-01 \
+  --resource-group rg-ops-tier-dev \
   --template-file app-services.bicep \
   --parameters app-services.bicepparam
 
@@ -328,14 +328,14 @@ az bicep upgrade
 # Get Managed Identity Principal ID
 PRINCIPAL_ID=$(az webapp identity show \
   --name api-subvending-001 \
-  --resource-group sql-rgp-01 \
+  --resource-group rg-ops-tier-dev \
   --query principalId -o tsv)
 
 # Assign Key Vault Secrets User role
 az role assignment create \
   --role "Key Vault Secrets User" \
   --assignee-object-id $PRINCIPAL_ID \
-  --scope "/subscriptions/<sub-id>/resourceGroups/sql-rgp-01/providers/Microsoft.KeyVault/vaults/kv-subvending-001"
+  --scope "/subscriptions/dee9fea3-65b6-45ad-8b44-f38b05c31fa9/resourceGroups/rg-ops-tier-dev/providers/Microsoft.KeyVault/vaults/kv-subvending-001"
 ```
 
 ## 📚 Next Steps

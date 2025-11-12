@@ -15,7 +15,7 @@ metadata:
 
 # Azure Subscription & Tenant Configuration
 azure:
-  subscription_id: "976c53b8-965c-4f97-ab51-993195a8623c"
+  subscription_id: "dee9fea3-65b6-45ad-8b44-f38b05c31fa9"
   tenant_id: "54d665dd-30f1-45c5-a8d5-d6ffcdb518f9"
   client_id: "e2b32ec9-ce30-4807-b58c-77c25dbd321c"
   location: "eastus"
@@ -24,7 +24,7 @@ azure:
 # Resource Group Configuration
 resource_groups:
   primary:
-    name: "sql-rgp-01"
+    name: "rg-dta-tier-dev"
     location: "eastus"
     tags:
       environment: "production"
@@ -71,14 +71,14 @@ database:
 key_vault:
   name: "kv-subvending-001"
   location: "eastus"
-  resource_group: "sql-rgp-01"
+  resource_group: "rg-ops-tier-dev"
   enabled_for_disk_encryption: true
   enabled_for_deployment: true
   enabled_for_template_deployment: true
   enable_rbac_authorization: true
   network_bypass: "AzureServices"
   default_action: "Deny"
-  
+
   # Secrets to be stored in Key Vault
   secrets:
     - name: "db-server"
@@ -117,7 +117,7 @@ key_vault:
 app_service:
   frontend:
     name: "app-subvending-001"
-    resource_group: "sql-rgp-01"
+    resource_group: "rg-dta-tier-dev"
     service_plan: "plan-subvending-frontend"
     plan_tier: "Standard"
     plan_sku: "S1"
@@ -149,7 +149,7 @@ app_service:
 
   backend:
     name: "api-subvending-001"
-    resource_group: "sql-rgp-01"
+    resource_group: "rg-dta-tier-dev"
     service_plan: "plan-subvending-backend"
     plan_tier: "Standard"
     plan_sku: "S1"
@@ -166,7 +166,7 @@ app_service:
       PORT: "3001"
       USE_KEY_VAULT: "true"
       KEY_VAULT_NAME: "kv-subvending-001"
-      AZURE_SUBSCRIPTION_ID: "976c53b8-965c-4f97-ab51-993195a8623c"
+      AZURE_SUBSCRIPTION_ID: "dee9fea3-65b6-45ad-8b44-f38b05c31fa9"
       AZURE_TENANT_ID: "54d665dd-30f1-45c5-a8d5-d6ffcdb518f9"
       AZURE_CLIENT_ID: "e2b32ec9-ce30-4807-b58c-77c25dbd321c"
       DB_DATABASE: "vending"
@@ -187,7 +187,7 @@ app_service:
 monitoring:
   application_insights:
     name: "insights-subvending-001"
-    resource_group: "sql-rgp-01"
+    resource_group: "rg-ops-tier-dev"
     workspace_id: "log-workspace-subvending-001"
     retention_days: 30
     sampling_percentage: 100
@@ -248,7 +248,7 @@ security:
     private_endpoint: false
     firewall_enabled: true
     allowed_ip_ranges:
-      - "0.0.0.0/0"  # TODO: Restrict to specific IPs in production
+      - "0.0.0.0/0" # TODO: Restrict to specific IPs in production
 
   compliance:
     frameworks:

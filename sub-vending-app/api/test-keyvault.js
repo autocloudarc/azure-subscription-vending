@@ -51,7 +51,7 @@ async function testKeyVaultConnection() {
     console.log('   2. Check if secret exists:');
     console.log(`      az keyvault secret show --vault-name ${process.env.AZURE_KEY_VAULT_NAME} --name db-password`);
     console.log('   3. Verify your identity has "Key Vault Secrets User" role:');
-    console.log(`      az role assignment list --scope /subscriptions/${process.env.AZURE_SUBSCRIPTION_ID}/resourceGroups/sql-rgp-01/providers/Microsoft.KeyVault/vaults/${process.env.AZURE_KEY_VAULT_NAME}`);
+    console.log(`      az role assignment list --scope /subscriptions/${process.env.AZURE_SUBSCRIPTION_ID}/resourceGroups/rg-ops-tier-dev/providers/Microsoft.KeyVault/vaults/${process.env.AZURE_KEY_VAULT_NAME}`);
     console.log('   4. Sign in with Azure CLI:');
     console.log('      az login\n');
     process.exit(1);

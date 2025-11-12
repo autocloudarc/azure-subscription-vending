@@ -7,7 +7,7 @@ using './app-services.bicep'
 // Deploy with: az deployment group create --template-file app-services.bicep --parameters app-services.bicepparam
 
 param location = 'eastus'
-param subscriptionId = '976c53b8-965c-4f97-ab51-993195a8623c'
+param subscriptionId = 'dee9fea3-65b6-45ad-8b44-f38b05c31fa9'
 param tenantId = '54d665dd-30f1-45c5-a8d5-d6ffcdb518f9'
 param clientId = 'e2b32ec9-ce30-4807-b58c-77c25dbd321c'
 param keyVaultName = 'kv-subvending-001'

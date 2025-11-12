@@ -1,6 +1,7 @@
 const express = require('express');
 const cors = require('cors');
 const sql = require('mssql');
+const { DefaultAzureCredential } = require('@azure/identity');
 require('dotenv').config();
 
 // Import Key Vault configuration (production credential management)
@@ -15,6 +16,8 @@ app.use(express.json());
 
 // Database configuration factory - creates config from environment or Key Vault
 async function createDbConfig() {
+  const useEntraAuth = process.env.USE_ENTRA_AUTH === 'true';
+
   let dbConfig = {
     port: parseInt(process.env.AZURE_SQL_PORT || '1433'),
     options: {
@@ -26,34 +29,72 @@ async function createDbConfig() {
     }
   };
 
-  // Use Key Vault in production mode
+  // Configure Entra ID (Azure AD) authentication if enabled
+  if (useEntraAuth) {
+    console.log('🔐 Using Entra ID (Azure AD) authentication for SQL Database');
+
+    try {
+      const credential = new DefaultAzureCredential();
+      const token = await credential.getToken('https://database.windows.net/');
+
+      dbConfig.authentication = {
+        type: 'azure-active-directory-access-token',
+        options: {
+          token: token.token
+        }
+      };
+
+      console.log('✅ Entra ID token acquired successfully');
+      console.log(`   Token length: ${token.token.length} characters`);
+      console.log(`   Token expires: ${new Date(token.expiresOnTimestamp).toISOString()}`);
+    } catch (error) {
+      console.error('❌ Failed to acquire Entra ID token:', error.message);
+      console.error('   Error details:', error);
+      throw error;
+    }
+  } else {
+    console.log('📝 Entra ID authentication is disabled (USE_ENTRA_AUTH=false)');
+  }
+
+  // Use Key Vault in production mode for server/database names (and SQL auth if not using Entra)
   if (process.env.USE_KEY_VAULT === 'true') {
     try {
-      console.log('🔐 Using Azure Key Vault for credentials (production mode)');
+      console.log('🔐 Using Azure Key Vault for credentials');
       await keyVault.initializeSecretsFromKeyVault();
-      
-      dbConfig.server = keyVault.getSecretFromKeyVault('db-server');
-      dbConfig.database = keyVault.getSecretFromKeyVault('db-database');
-      dbConfig.user = keyVault.getSecretFromKeyVault('db-user');
-      dbConfig.password = keyVault.getSecretFromKeyVault('db-password');
-      
-      console.log('✅ Credentials loaded from Key Vault');
+
+      dbConfig.server = await keyVault.getSecretFromKeyVault('db-server');
+      dbConfig.database = await keyVault.getSecretFromKeyVault('db-database');
+
+      // Only use SQL authentication if Entra ID is not enabled
+      if (!useEntraAuth) {
+        dbConfig.user = await keyVault.getSecretFromKeyVault('db-user');
+        dbConfig.password = await keyVault.getSecretFromKeyVault('db-password');
+        console.log('✅ Using SQL authentication with Key Vault credentials');
+      }
+
+      console.log('✅ Configuration loaded from Key Vault');
     } catch (error) {
       console.error('❌ Key Vault initialization failed:', error.message);
       console.log('⚠️ Falling back to environment variables');
-      
+
       // Fallback to environment variables
       dbConfig.server = process.env.DB_SERVER || 'svr-ghc-01.database.windows.net';
       dbConfig.database = process.env.DB_DATABASE || 'vending';
-      dbConfig.user = process.env.DB_USER || 'sqladmin';
-      dbConfig.password = process.env.DB_PASSWORD;
+
+      if (!useEntraAuth) {
+        dbConfig.user = process.env.DB_USER || 'sqladmin';
+        dbConfig.password = process.env.DB_PASSWORD;
+      }
     }
   } else {
     // Development mode - use environment variables only
     dbConfig.server = process.env.DB_SERVER || 'svr-ghc-01.database.windows.net';
     dbConfig.database = process.env.DB_DATABASE || 'vending';
-    dbConfig.user = process.env.DB_USER || 'sqladmin';
-    dbConfig.password = process.env.DB_PASSWORD;
+
+    if (!useEntraAuth) {
+      dbConfig.user = process.env.DB_USER || 'sqladmin';
+      dbConfig.password = process.env.DB_PASSWORD;
+    }
   }
 
   return dbConfig;
@@ -61,6 +102,7 @@ async function createDbConfig() {
 
 let pool;
 let isDbConnected = false;
+let dbConfig = null; // Store dbConfig for later use
 
 // In-memory storage for development fallback
 let inMemoryStorage = {
@@ -89,7 +131,8 @@ let inMemoryStorage = {
       tag_data_sensitivity: 'Internal',
       submission_date: new Date().toISOString(),
       created_date: new Date().toISOString(),
-      last_updated: new Date().toISOString()
+      last_updated: new Date().toISOString(),
+      approver_notes: null
     },
     {
       id: 2,
@@ -115,7 +158,8 @@ let inMemoryStorage = {
       tag_data_sensitivity: 'Confidential',
       submission_date: new Date().toISOString(),
       created_date: new Date().toISOString(),
-      last_updated: new Date().toISOString()
+      last_updated: new Date().toISOString(),
+      approver_notes: null
     }
   ],
   nextId: 3
@@ -124,7 +168,7 @@ let inMemoryStorage = {
 // Initialize database connection pool
 async function initializeDatabase() {
   try {
-    const dbConfig = await createDbConfig();
+    dbConfig = await createDbConfig(); // Assign to global variable
     pool = await new sql.ConnectionPool(dbConfig).connect();
     console.log('✅ Connected to Azure SQL Database successfully');
     isDbConnected = true;
@@ -140,8 +184,8 @@ async function initializeDatabase() {
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {
-  res.status(200).json({ 
-    status: 'OK', 
+  res.status(200).json({
+    status: 'OK',
     message: 'Azure Subscription Vending API is running',
     mode: isDbConnected ? 'Database Connected' : 'Development Mode (In-Memory)',
     database: isDbConnected ? 'Azure SQL' : 'In-Memory Storage',
@@ -203,7 +247,7 @@ app.post('/api/database/migrate', async (req, res) => {
     }
 
     const request = pool.request();
-    
+
     // Check if metadata columns exist, if not add them
     const checkColumns = await request.query(`
       SELECT COUNT(*) as count 
@@ -213,7 +257,7 @@ app.post('/api/database/migrate', async (req, res) => {
     `);
 
     const missingColumns = 6 - checkColumns.recordset[0].count;
-    
+
     if (missingColumns > 0) {
       // Add missing metadata columns
       await request.query(`
@@ -352,13 +396,13 @@ app.post('/api/database/force-migrate', async (req, res) => {
 app.post('/api/requests', async (req, res) => {
   try {
     console.log('Received request data:', req.body);
-    
+
     const requestData = req.body;
-    
+
     // Check if database is connected
     if (!isDbConnected || !pool) {
       console.log('⚠️ Database not connected, using in-memory storage');
-      
+
       // Add to in-memory storage as fallback
       const newRequest = {
         id: inMemoryStorage.requests.length + 1,
@@ -401,9 +445,9 @@ app.post('/api/requests', async (req, res) => {
         completion_date: null,
         notes: requestData.notes || null
       };
-      
+
       inMemoryStorage.requests.push(newRequest);
-      
+
       return res.json({
         success: true,
         data: newRequest,
@@ -411,10 +455,10 @@ app.post('/api/requests', async (req, res) => {
         mode: 'development'
       });
     }
-    
+
     // Create SQL request
     const request = pool.request();
-    
+
     // Add input parameters
     request
       .input('requester_name', requestData.requester?.name || null)
@@ -482,7 +526,7 @@ app.post('/api/requests', async (req, res) => {
     `);
 
     const insertedRecord = result.recordset[0];
-    
+
     res.status(201).json({
       success: true,
       message: 'Subscription request submitted successfully',
@@ -521,7 +565,12 @@ app.get('/api/requests', async (req, res) => {
         id, subscription_name, business_unit, environment, 
         product_line, status, created_date, requester_name,
         requester_email, requester_department, monthly_budget_estimate,
-        region, tag_project_name, tag_cost_center, hybrid_connectivity
+        region, tag_project_name, tag_cost_center, tag_project_id,
+        tag_business_impact, tag_data_sensitivity, hybrid_connectivity,
+        address_space_1, subnet_1a, subnet_1b, subnet_1c,
+        address_space_2, subnet_2a, subnet_2b, subnet_2c,
+        address_space_3, subnet_3a, subnet_3b, subnet_3c,
+        approver_notes
       FROM [request]
       ORDER BY created_date DESC
     `);
@@ -545,7 +594,7 @@ app.get('/api/requests', async (req, res) => {
 app.get('/api/requests/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    
+
     if (!isDbConnected) {
       // Use in-memory storage for development
       console.log(`📋 Getting request ${id} from in-memory storage (development mode)`);
@@ -613,14 +662,36 @@ app.patch('/api/requests/:id/status', async (req, res) => {
       });
     }
 
+    // Handle in-memory storage when database is not connected
+    if (!isDbConnected) {
+      const requestIndex = inMemoryStorage.requests.findIndex(r => r.id === parseInt(id));
+      if (requestIndex === -1) {
+        return res.status(404).json({
+          success: false,
+          message: 'Subscription request not found'
+        });
+      }
+
+      // Update status in memory
+      inMemoryStorage.requests[requestIndex].status = status;
+      inMemoryStorage.requests[requestIndex].last_updated = new Date().toISOString();
+
+      return res.status(200).json({
+        success: true,
+        message: 'Request status updated successfully',
+        data: inMemoryStorage.requests[requestIndex],
+        mode: 'development'
+      });
+    }
+
     const request = pool.request();
     request.input('id', sql.Int, parseInt(id));
     request.input('status', sql.VarChar, status);
 
     const result = await request.query(`
       UPDATE [request] 
-      SET status = @status, modified_date = GETUTCDATE()
-      OUTPUT INSERTED.id, INSERTED.status, INSERTED.modified_date
+      SET status = @status
+      OUTPUT INSERTED.id, INSERTED.status
       WHERE id = @id
     `);
 
@@ -642,6 +713,68 @@ app.patch('/api/requests/:id/status', async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Failed to update request status',
+      error: error.message
+    });
+  }
+});
+
+// Update approver notes
+app.patch('/api/requests/:id/notes', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { approver_notes } = req.body;
+
+    // Handle in-memory storage when database is not connected
+    if (!isDbConnected) {
+      const requestIndex = inMemoryStorage.requests.findIndex(r => r.id === parseInt(id));
+      if (requestIndex === -1) {
+        return res.status(404).json({
+          success: false,
+          message: 'Subscription request not found'
+        });
+      }
+
+      // Update notes in memory
+      inMemoryStorage.requests[requestIndex].approver_notes = approver_notes || null;
+      inMemoryStorage.requests[requestIndex].last_updated = new Date().toISOString();
+
+      return res.status(200).json({
+        success: true,
+        message: 'Approver notes updated successfully',
+        data: inMemoryStorage.requests[requestIndex],
+        mode: 'development'
+      });
+    }
+
+    const request = pool.request();
+    request.input('id', sql.Int, parseInt(id));
+    request.input('approver_notes', sql.VarChar, approver_notes || null);
+
+    const result = await request.query(`
+      UPDATE [request] 
+      SET approver_notes = @approver_notes
+      OUTPUT INSERTED.id, INSERTED.approver_notes
+      WHERE id = @id
+    `);
+
+    if (result.recordset.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: 'Subscription request not found'
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      message: 'Approver notes updated successfully',
+      data: result.recordset[0]
+    });
+
+  } catch (error) {
+    console.error('Error updating approver notes:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to update approver notes',
       error: error.message
     });
   }
@@ -873,13 +1006,17 @@ app.use('*', (req, res) => {
 async function startServer() {
   try {
     await initializeDatabase();
-    
+
     app.listen(PORT, () => {
       console.log(`\n🚀 Azure Subscription Vending API Server running on port ${PORT}`);
       console.log(`📊 Health check: http://localhost:${PORT}/api/health`);
       console.log(`📝 Submit requests: POST http://localhost:${PORT}/api/requests`);
       console.log(`📋 View requests: GET http://localhost:${PORT}/api/requests`);
-      console.log(`💾 Database: ${dbConfig.server}/${dbConfig.database}\n`);
+      if (dbConfig && isDbConnected) {
+        console.log(`💾 Database: ${dbConfig.server}/${dbConfig.database}\n`);
+      } else {
+        console.log(`💾 Database: In-memory storage (development mode)\n`);
+      }
     });
   } catch (error) {
     console.error('Failed to start server:', error);

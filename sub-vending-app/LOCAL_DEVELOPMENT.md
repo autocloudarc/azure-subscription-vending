@@ -200,7 +200,7 @@ CREATE TABLE subscription_requests (
 2. Add your local IP to allowed IP addresses:
    ```powershell
    az sql server firewall-rule create \
-     --resource-group sql-rgp-01 \
+     --resource-group rg-dta-tier-dev \
      --server svr-ghc-01 \
      --name "LocalDev" \
      --start-ip-address YOUR_IP \

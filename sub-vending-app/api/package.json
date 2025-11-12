@@ -5,7 +5,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "nodemon server.js",
+    "dev": "nodemon --config nodemon.json server.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [
@@ -19,12 +19,12 @@
   "author": "Azure Landing Zones Orchestrator",
   "license": "MIT",
   "dependencies": {
-    "express": "^4.18.2",
+    "@azure/identity": "^4.13.0",
+    "@azure/keyvault-secrets": "^4.7.0",
     "cors": "^2.8.5",
-    "mssql": "^10.0.1",
     "dotenv": "^16.3.1",
-    "@azure/identity": "^4.0.0",
-    "@azure/keyvault-secrets": "^4.7.0"
+    "express": "^4.18.2",
+    "mssql": "^10.0.1"
   },
   "devDependencies": {
     "nodemon": "^3.0.1"

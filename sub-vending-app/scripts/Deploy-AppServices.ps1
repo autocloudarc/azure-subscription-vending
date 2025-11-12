@@ -8,7 +8,7 @@
     using Bicep templates following Azure Landing Zone best practices
     
 .PARAMETER ResourceGroup
-    Azure resource group name (default: sql-rgp-01)
+    Azure resource group name (default: rg-ops-tier-dev)
     
 .PARAMETER Location
     Azure region (default: eastus)
@@ -20,10 +20,10 @@
     Preview deployment without making changes
     
 .EXAMPLE
-    .\Deploy-AppServices.ps1 -SubscriptionId "976c53b8-965c-4f97-ab51-993195a8623c"
+    .\Deploy-AppServices.ps1 -SubscriptionId "dee9fea3-65b6-45ad-8b44-f38b05c31fa9"
 
 .EXAMPLE
-    .\Deploy-AppServices.ps1 -SubscriptionId "976c53b8-965c-4f97-ab51-993195a8623c" -WhatIf
+    .\Deploy-AppServices.ps1 -SubscriptionId "dee9fea3-65b6-45ad-8b44-f38b05c31fa9" -WhatIf
 
 .NOTES
     Requires: Azure CLI with Bicep support
@@ -35,7 +35,7 @@
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [Parameter(Mandatory = $false)]
-    [string]$ResourceGroup = "sql-rgp-01",
+    [string]$ResourceGroup = "rg-ops-tier-dev",
     
     [Parameter(Mandatory = $false)]
     [string]$Location = "eastus",

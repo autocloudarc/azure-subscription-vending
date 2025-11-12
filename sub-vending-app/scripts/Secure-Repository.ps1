@@ -286,7 +286,7 @@ PHASE 2: Short-term Actions (This week)
 
   2. Service Principal Rotation
      • Create new service principal for deployment
-     • Assign RBAC roles: Contributor on sql-rgp-01
+     • Assign RBAC roles: Contributor on rg-dta-tier-dev
      • Document secret expiration date
 
   3. Enable Azure AD Authentication
@@ -433,7 +433,7 @@ if ($DryRun) {
 Write-Status "Next Steps:" "Info"
 Write-Host "  1. Review the security report above" -ForegroundColor Cyan
 Write-Host "  2. Follow the Credential Rotation Guide" -ForegroundColor Cyan
-Write-Host "  3. Execute: .\Setup-KeyVault.ps1 -SubscriptionId '976c53b8-965c-4f97-ab51-993195a8623c'" -ForegroundColor Cyan
+Write-Host "  3. Execute: .\Setup-KeyVault.ps1 -SubscriptionId 'dee9fea3-65b6-45ad-8b44-f38b05c31fa9'" -ForegroundColor Cyan
 Write-Host "  4. Update package.json: npm install @azure/identity @azure/keyvault-secrets" -ForegroundColor Cyan
 Write-Host "  5. Deploy updated application to App Services" -ForegroundColor Cyan
 Write-Host ""

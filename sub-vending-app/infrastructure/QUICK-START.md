@@ -23,7 +23,7 @@ az login
 cd sub-vending-app/scripts
 
 # Deploy App Services
-.\Deploy-AppServices.ps1 -SubscriptionId "976c53b8-965c-4f97-ab51-993195a8623c"
+.\Deploy-AppServices.ps1 -SubscriptionId "dee9fea3-65b6-45ad-8b44-f38b05c31fa9"
 ```
 
 **That's it!** The script will:
@@ -38,7 +38,7 @@ cd sub-vending-app/scripts
 
 ```bash
 # Check App Services
-az webapp list --resource-group sql-rgp-01 --query "[].{Name:name, State:state}" -o table
+az webapp list --resource-group rg-ops-tier-dev --query "[].{Name:name, State:state}" -o table
 ```
 
 Expected output:
@@ -72,7 +72,7 @@ After deployment completes, the following URLs will be available:
 
 1. **Configure Key Vault and Secrets**
    ```powershell
-   .\Setup-KeyVault.ps1 -SubscriptionId "976c53b8-965c-4f97-ab51-993195a8623c" -AppName "api-subvending-001"
+   .\Setup-KeyVault.ps1 -SubscriptionId "dee9fea3-65b6-45ad-8b44-f38b05c31fa9" -AppName "api-subvending-001"
    ```
 
 2. **Deploy Application Code**
@@ -112,7 +112,7 @@ az bicep install
 **Solution:** Re-authenticate with Azure
 ```bash
 az login --use-device-code
-az account set --subscription "976c53b8-965c-4f97-ab51-993195a8623c"
+az account set --subscription "dee9fea3-65b6-45ad-8b44-f38b05c31fa9"
 ```
 
 ### Issue: "Resource already exists"

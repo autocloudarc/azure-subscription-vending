@@ -39,7 +39,7 @@ export const requestService = {
   async getRequests(): Promise<ApiResponse> {
     try {
       const response = await fetch(`${API_BASE_URL}/requests`);
-      
+
       if (!response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`);
       }
@@ -59,7 +59,7 @@ export const requestService = {
   async getRequest(id: number): Promise<ApiResponse> {
     try {
       const response = await fetch(`${API_BASE_URL}/requests/${id}`);
-      
+
       if (!response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`);
       }
@@ -120,6 +120,32 @@ export const requestService = {
       return data;
     } catch (error) {
       console.error('Error updating request:', error);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error occurred'
+      };
+    }
+  },
+
+  // Update approver notes
+  async updateApproverNotes(id: number, approverNotes: string): Promise<ApiResponse> {
+    try {
+      const response = await fetch(`${API_BASE_URL}/requests/${id}/notes`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ approver_notes: approverNotes }),
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      const data = await response.json();
+      return data;
+    } catch (error) {
+      console.error('Error updating approver notes:', error);
       return {
         success: false,
         error: error instanceof Error ? error.message : 'Unknown error occurred'

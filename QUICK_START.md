@@ -49,7 +49,7 @@ For detailed procedures, see: `DEPLOYMENT.md`
 $sub = "976c53b8-965c-4f97-ab51-993195a8623c"
 $tenant = "54d665dd-30f1-45c5-a8d5-d6ffcdb518f9"
 $client = "e2b32ec9-ce30-4807-b58c-77c25dbd321c"
-$rg = "sql-rgp-01"
+$rg = "rg-dta-tier-dev"
 $dbPass = "YourSecurePassword123!"  # Use secure input in production
 
 
@@ -168,7 +168,7 @@ Invoke-RestMethod -Uri "<https://api-subvending-001.azurewebsites.net/api/health
 
 # ✅ Database Connection
 
-az sql db show -s "svr-ghc-01" -n "vending" -g "sql-rgp-01"
+az sql db show -s "svr-ghc-01" -n "vending" -g "rg-dta-tier-dev"
 
 
 
@@ -180,14 +180,14 @@ az keyvault secret list --vault-name "kv-subvending-001"
 
 # ✅ Managed Identity RBAC
 
-$pid = az webapp identity show -n "api-subvending-001" -g "sql-rgp-01" --query "principalId" -o tsv
+$pid = az webapp identity show -n "api-subvending-001" -g "rg-dta-tier-dev" --query "principalId" -o tsv
 az role assignment list --assignee-object-id $pid --scope "/subscriptions/976c53b8-965c-4f97-ab51-993195a8623c"
 
 
 
 # ✅ Application Logs
 
-az webapp log tail -n "api-subvending-001" -g "sql-rgp-01"
+az webapp log tail -n "api-subvending-001" -g "rg-dta-tier-dev"
 
 
 ```
@@ -209,13 +209,13 @@ az webapp log tail -n "api-subvending-001" -g "sql-rgp-01"
 
 # Restart App Service
 
-az webapp restart -g "sql-rgp-01" -n "api-subvending-001"
+az webapp restart -g "rg-dta-tier-dev" -n "api-subvending-001"
 
 
 
 # Check logs
 
-az webapp log tail -g "sql-rgp-01" -n "api-subvending-001" --lines 50
+az webapp log tail -g "rg-dta-tier-dev" -n "api-subvending-001" --lines 50
 
 
 ```
@@ -230,7 +230,7 @@ az webapp log tail -g "sql-rgp-01" -n "api-subvending-001" --lines 50
 
 # Verify Managed Identity
 
-$pid = az webapp identity show -g "sql-rgp-01" -n "api-subvending-001" --query "principalId" -o tsv
+$pid = az webapp identity show -g "rg-dta-tier-dev" -n "api-subvending-001" --query "principalId" -o tsv
 
 
 
@@ -239,7 +239,7 @@ $pid = az webapp identity show -g "sql-rgp-01" -n "api-subvending-001" --query "
 az role assignment create \
     --role "Key Vault Secrets User" \
     --assignee-object-id $pid \
-    --scope "/subscriptions/976c53b8-965c-4f97-ab51-993195a8623c/resourcegroups/sql-rgp-01/providers/Microsoft.KeyVault/vaults/kv-subvending-001"
+    --scope "/subscriptions/976c53b8-965c-4f97-ab51-993195a8623c/resourcegroups/rg-dta-tier-dev/providers/Microsoft.KeyVault/vaults/kv-subvending-001"
 
 
 ```
@@ -260,7 +260,7 @@ az sql db restore \
     --source-server "svr-ghc-01" \
     --source-name "vending" \
     --restore-point-in-time "2025-01-15T10:00:00Z" \
-    -g "sql-rgp-01"
+    -g "rg-dta-tier-dev"
 
 
 ```
@@ -302,7 +302,7 @@ az keyvault secret set --vault-name "kv-subvending-001" --name "db-password" --v
 
 # Restart app for immediate effect
 
-az webapp restart -g "sql-rgp-01" -n "api-subvending-001"
+az webapp restart -g "rg-dta-tier-dev" -n "api-subvending-001"
 
 
 ```
@@ -322,7 +322,7 @@ az webapp restart -g "sql-rgp-01" -n "api-subvending-001"
 # View API errors
 
 az monitor app-insights metrics show \
-    -g "sql-rgp-01" \
+    -g "rg-dta-tier-dev" \
     --app "insights-subvending-001" \
     --metric "requests/failed" \
     --start-time "2025-01-15T00:00:00Z"
@@ -332,7 +332,7 @@ az monitor app-insights metrics show \
 # View database metrics
 
 az monitor metrics list \
-    --resource "/subscriptions/976c53b8-965c-4f97-ab51-993195a8623c/resourceGroups/sql-rgp-01/providers/Microsoft.Sql/servers/svr-ghc-01/databases/vending" \
+    --resource "/subscriptions/976c53b8-965c-4f97-ab51-993195a8623c/resourceGroups/rg-dta-tier-dev/providers/Microsoft.Sql/servers/svr-ghc-01/databases/vending" \
     --metric "cpu_percent" "dtu_consumption_percent"
 
 
@@ -341,8 +341,8 @@ az monitor metrics list \
 
 az monitor metrics alert create \
     --name "HighErrorRate" \
-    -g "sql-rgp-01" \
-    --scopes "/subscriptions/976c53b8-965c-4f97-ab51-993195a8623c/resourcegroups/sql-rgp-01/providers/microsoft.insights/components/insights-subvending-001" \
+    -g "rg-dta-tier-dev" \
+    --scopes "/subscriptions/976c53b8-965c-4f97-ab51-993195a8623c/resourcegroups/rg-dta-tier-dev/providers/microsoft.insights/components/insights-subvending-001" \
     --condition "avg FailedRequests > 100" \
     --window-size 5m \
     --evaluation-frequency 1m

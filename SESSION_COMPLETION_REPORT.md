@@ -232,7 +232,7 @@
 - Role Assignments: 2 (user + service principal)
 
 
-- Resource Groups: 1 (sql-rgp-01)
+- Resource Groups: 1 (rg-dta-tier-dev)
 
 
 ---
@@ -328,7 +328,7 @@ RBAC Authorization: ✅ ENABLED
 Secrets Stored:     4 (all active)
 Role Assignments:   2 (verified)
 Region:             eastus
-Resource Group:     sql-rgp-01
+Resource Group:     rg-dta-tier-dev
 Subscription:       976c53b8-965c-4f97-ab51-993195a8623c
 
 

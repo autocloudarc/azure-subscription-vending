@@ -30,7 +30,7 @@ This guide provides step-by-step instructions for deploying the Azure Subscripti
 - **Backend:** Express.js 4.18.2 + mssql (port 3001)
 - **Database:** Azure SQL Database (svr-ghc-01 / vending)
 - **Security:** Azure Key Vault + Managed Identity
-- **Infrastructure:** Azure Resource Group (sql-rgp-01)
+- **Infrastructure:** Azure Resource Group (rg-dta-tier-dev for SQL, rg-ops-tier-dev for Key Vault)
 - **CI/CD:** GitHub Actions (automated build & deployment)
 
 ---
@@ -93,7 +93,7 @@ If deployment fails:
                               │
                               ▼
           ┌───────────────────────────────────────┐
-          │      Resource Group: sql-rgp-01       │
+          │      Resource Group: rg-dta-tier-dev       │
           └───────────────────────────────────────┘
                          │         │
             ┌────────────┴────────────┬─────────────┐
@@ -151,7 +151,7 @@ Notify    Rollback
                               │
                               ▼
           ┌───────────────────────────────────────┐
-          │      Resource Group: sql-rgp-01       │
+          │      Resource Group: rg-dta-tier-dev       │
           └───────────────────────────────────────┘
                          │         │
             ┌────────────┴────────────┬─────────────┐
@@ -178,7 +178,7 @@ Notify    Rollback
 **Note:** The deployment architecture diagram is shown in the [Current Deployment Status](#current-deployment-status) section above.
 
 #### 1. App Service (Frontend & Backend)
-- **Resource Group:** sql-rgp-01
+- **Resource Group:** rg-dta-tier-dev (SQL Server, databases, app services), rg-ops-tier-dev (Key Vault)
 - **Frontend Service:** `app-subvending-001`
 - **Backend Service:** `api-subvending-001`
 - **Authentication:** System-Assigned Managed Identity
@@ -232,7 +232,7 @@ git --version                   # Git 2.30+
   - Owner or Contributor role on subscription `976c53b8-965c-4f97-ab51-993195a8623c`
 
 - **Resource Group Level:**
-  - Owner or Contributor on `sql-rgp-01`
+  - Owner or Contributor on `rg-dta-tier-dev` and `rg-ops-tier-dev`
 
 - **Key Vault Level:**
   - Key Vault Administrator (for setup)
@@ -299,10 +299,10 @@ az group show --name "sql-rgp-01" --query "{Name:name, Location:location}" -o ta
 
 ```powershell
 # Check SQL Server
-az sql server show --name "svr-ghc-01" --resource-group "sql-rgp-01" --query "name"
+az sql server show --name "svr-ghc-01" --resource-group "rg-dta-tier-dev" --query "name"
 
 # Check database
-az sql db show --server "svr-ghc-01" --name "vending" --resource-group "sql-rgp-01" --query "name"
+az sql db show --server "svr-ghc-01" --name "vending" --resource-group "rg-dta-tier-dev" --query "name"
 ```
 
 #### Step 4: Install NPM Dependencies
@@ -345,7 +345,7 @@ cd sub-vending-app/scripts
 
 ```powershell
 # List App Services
-az webapp list --resource-group "sql-rgp-01" --query "[].{Name:name, State:state}" -o table
+az webapp list --resource-group "rg-dta-tier-dev" --query "[].{Name:name, State:state}" -o table
 
 # Expected output:
 # Name                  State
@@ -402,7 +402,7 @@ az keyvault secret list --vault-name "kv-subvending-001" --query "[].name" -o ta
 
 ```powershell
 # Check App Service has Managed Identity enabled
-az webapp identity show --name "app-subvending-001" --resource-group "sql-rgp-01" --query "principalId"
+az webapp identity show --name "app-subvending-001" --resource-group "rg-dta-tier-dev" --query "principalId"
 
 # This should return a GUID (the principal ID)
 ```
@@ -446,7 +446,7 @@ git filter-repo --invert-paths --path 'sub-vending-app/api/.env'
 
 ```powershell
 # Check roles assigned to Managed Identity on Key Vault
-$principalId = az webapp identity show --name "app-subvending-001" --resource-group "sql-rgp-01" --query "principalId" -o tsv
+$principalId = az webapp identity show --name "app-subvending-001" --resource-group "rg-dta-tier-dev" --query "principalId" -o tsv
 
 az role assignment list `
     --assignee-object-id $principalId `
@@ -457,8 +457,8 @@ az role assignment list `
 
 ```powershell
 # Enforce HTTPS on App Services
-az webapp update --name "app-subvending-001" --resource-group "sql-rgp-01" --https-only true
-az webapp update --name "api-subvending-001" --resource-group "sql-rgp-01" --https-only true
+az webapp update --name "app-subvending-001" --resource-group "rg-dta-tier-dev" --https-only true
+az webapp update --name "api-subvending-001" --resource-group "rg-dta-tier-dev" --https-only true
 
 # Set security headers (in application config via .env.production)
 # Verify SECURITY_HEADERS_ENABLED=true is set
@@ -492,7 +492,7 @@ Compress-Archive -Path @("*.js", "config/", "node_modules/") -DestinationPath $z
 
 # Deploy to App Service
 az webapp deployment source config-zip `
-    --resource-group "sql-rgp-01" `
+    --resource-group "rg-dta-tier-dev" `
     --name "api-subvending-001" `
     --src $zipPath
 ```
@@ -507,7 +507,7 @@ $zipPath = "frontend-deploy.zip"
 Compress-Archive -Path "*" -DestinationPath $zipPath
 
 az webapp deployment source config-zip `
-    --resource-group "sql-rgp-01" `
+    --resource-group "rg-dta-tier-dev" `
     --name "app-subvending-001" `
     --src $zipPath
 ```
@@ -559,13 +559,13 @@ curl -X POST "https://api-subvending-001.azurewebsites.net/api/requests" \
 ```powershell
 # Check Application Insights data
 az monitor app-insights component show \
-    --resource-group "sql-rgp-01" \
+    --resource-group "rg-dta-tier-dev" \
     --app "insights-subvending-001" \
     --query "{Name:name, Status:'Active'}"
 
 # Query logs (after 5 minutes of traffic)
 az monitor app-insights events show \
-    --resource-group "sql-rgp-01" \
+    --resource-group "rg-dta-tier-dev" \
     --app "insights-subvending-001" \
     --limit 10
 ```
@@ -578,7 +578,7 @@ az monitor app-insights events show \
 
 # View access logs in Key Vault
 az monitor activity-log list \
-    --resource-group "sql-rgp-01" \
+    --resource-group "rg-dta-tier-dev" \
     --resource "kv-subvending-001" \
     --resource-type "Microsoft.KeyVault/vaults" \
     --query "[].{Operation:operationName.value, Time:eventTimestamp}" \
@@ -661,7 +661,7 @@ AZURE_CLIENT_ID=e2b32ec9-ce30-4807-b58c-77c25dbd321c
 # Create Azure AD admin for SQL Server
 az sql server ad-admin create \
     --server "svr-ghc-01" \
-    --resource-group "sql-rgp-01" \
+    --resource-group "rg-dta-tier-dev" \
     --display-name "DatabaseAdmin" \
     --object-id [USER_OBJECT_ID]  # Get from: az ad user show --id user@example.com --query objectId
 
@@ -706,7 +706,7 @@ SELECT NAME, TYPE FROM sys.database_principals WHERE type = 'E';
 az sql server firewall-rule create \
     --name "AllowAzureServices" \
     --server "svr-ghc-01" \
-    --resource-group "sql-rgp-01" \
+    --resource-group "rg-dta-tier-dev" \
     --start-ip-address "0.0.0.0" \
     --end-ip-address "0.0.0.0"
 
@@ -714,7 +714,7 @@ az sql server firewall-rule create \
 az sql server firewall-rule create \
     --name "AllowCorporateNetwork" \
     --server "svr-ghc-01" \
-    --resource-group "sql-rgp-01" \
+    --resource-group "rg-dta-tier-dev" \
     --start-ip-address "203.0.113.1" \
     --end-ip-address "203.0.113.255"
 ```
@@ -730,13 +730,13 @@ az sql server firewall-rule create \
 **Diagnosis:**
 ```powershell
 # Check App Service logs
-az webapp log tail --name "api-subvending-001" --resource-group "sql-rgp-01"
+az webapp log tail --name "api-subvending-001" --resource-group "rg-dta-tier-dev"
 
 # Check Key Vault secret accessibility
 az keyvault secret show --vault-name "kv-subvending-001" --name "db-password" --query "value"
 
 # Verify Managed Identity has correct RBAC role
-$principalId = az webapp identity show --name "api-subvending-001" --resource-group "sql-rgp-01" --query "principalId" -o tsv
+$principalId = az webapp identity show --name "api-subvending-001" --resource-group "rg-dta-tier-dev" --query "principalId" -o tsv
 az role assignment list --assignee-object-id $principalId
 ```
 
@@ -744,7 +744,7 @@ az role assignment list --assignee-object-id $principalId
 1. Verify Key Vault secrets exist: `az keyvault secret list --vault-name kv-subvending-001`
 2. Verify Managed Identity RBAC: `az role assignment list --assignee-object-id [PRINCIPAL_ID]`
 3. Verify SQL firewall rules allow Azure Services
-4. Restart App Service: `az webapp restart --name api-subvending-001 --resource-group sql-rgp-01`
+4. Restart App Service: `az webapp restart --name api-subvending-001 --resource-group rg-dta-tier-dev`
 
 ### Issue: Key Vault Access Denied
 
@@ -753,21 +753,21 @@ az role assignment list --assignee-object-id $principalId
 **Diagnosis:**
 ```powershell
 # Check RBAC role assignment on Key Vault
-az keyvault show --name "kv-subvending-001" --resource-group "sql-rgp-01"
+az keyvault show --name "kv-subvending-001" --resource-group "rg-dta-tier-dev"
 
 # List all role assignments on Key Vault
-az role assignment list --scope "/subscriptions/976c53b8-965c-4f97-ab51-993195a8623c/resourcegroups/sql-rgp-01/providers/Microsoft.KeyVault/vaults/kv-subvending-001"
+az role assignment list --scope "/subscriptions/976c53b8-965c-4f97-ab51-993195a8623c/resourceGroups/rg-dta-tier-dev/providers/Microsoft.KeyVault/vaults/kv-subvending-001"
 ```
 
 **Solution:**
 ```powershell
 # Re-assign Key Vault Secrets User role
-$principalId = az webapp identity show --name "api-subvending-001" --resource-group "sql-rgp-01" --query "principalId" -o tsv
+$principalId = az webapp identity show --name "api-subvending-001" --resource-group "rg-dta-tier-dev" --query "principalId" -o tsv
 
 az role assignment create \
     --role "Key Vault Secrets User" \
     --assignee-object-id $principalId \
-    --scope "/subscriptions/976c53b8-965c-4f97-ab51-993195a8623c/resourcegroups/sql-rgp-01/providers/Microsoft.KeyVault/vaults/kv-subvending-001"
+    --scope "/subscriptions/976c53b8-965c-4f97-ab51-993195a8623c/resourceGroups/rg-dta-tier-dev/providers/Microsoft.KeyVault/vaults/kv-subvending-001"
 ```
 
 ### Issue: High Latency / Timeouts
@@ -778,7 +778,7 @@ az role assignment create \
 ```powershell
 # Check Application Insights performance metrics
 az monitor app-insights metrics show \
-    --resource-group "sql-rgp-01" \
+    --resource-group "rg-dta-tier-dev" \
     --app "insights-subvending-001" \
     --metric "requests/duration"
 
@@ -832,8 +832,8 @@ az keyvault secret show --vault-name "kv-subvending-001" --name "db-password" --
 ```powershell
 az monitor metrics alert create \
     --name "SubVendingApp-HighErrorRate" \
-    --resource-group "sql-rgp-01" \
-    --scopes "/subscriptions/976c53b8-965c-4f97-ab51-993195a8623c/resourcegroups/sql-rgp-01/providers/microsoft.insights/components/insights-subvending-001" \
+    --resource-group "rg-dta-tier-dev" \
+    --scopes "/subscriptions/976c53b8-965c-4f97-ab51-993195a8623c/resourceGroups/rg-dta-tier-dev/providers/microsoft.insights/components/insights-subvending-001" \
     --condition "avg FailedRequests > 100" \
     --window-size "5m" \
     --evaluation-frequency "1m" \
@@ -849,7 +849,7 @@ az sql db copy \
     --server "svr-ghc-01" \
     --name "vending" \
     --dest-name "vending-backup-20250115" \
-    --resource-group "sql-rgp-01"
+    --resource-group "rg-dta-tier-dev"
 ```
 
 **Point-in-Time Restore:**
@@ -861,7 +861,7 @@ az sql db restore \
     --source-server "svr-ghc-01" \
     --source-name "vending" \
     --restore-point-in-time "2025-01-15T10:00:00Z" \
-    --resource-group "sql-rgp-01"
+    --resource-group "rg-dta-tier-dev"
 ```
 
 ### Disaster Recovery Runbook
@@ -932,7 +932,7 @@ cd api
 npm run build  # If backend has build process
 npm ci --production
 Compress-Archive -Path @("*.js", "config/", "node_modules/") -DestinationPath "api-deploy.zip"
-az webapp deployment source config-zip --resource-group "sql-rgp-01" --name "api-subvending-001" --src "api-deploy.zip"
+az webapp deployment source config-zip --resource-group "rg-dta-tier-dev" --name "api-subvending-001" --src "api-deploy.zip"
 
 # Phase 5: Verify
 $health = Invoke-RestMethod -Uri "https://api-subvending-001.azurewebsites.net/api/health"

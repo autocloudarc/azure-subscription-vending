@@ -196,16 +196,16 @@ Run azure/webapps-deploy@v3
 🔍 Checking if resource group exists...
 
 
-+ az group show --name sql-rgp-01 --output none --verbose
++ az group show --name rg-dta-tier-dev --output none --verbose
 
-✅ Resource group sql-rgp-01 already exists
+✅ Resource group rg-dta-tier-dev already exists
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 🚀 Deploying App Services infrastructure...
 
 
 + az deployment group create \
 
-    --resource-group sql-rgp-01 \
+    --resource-group rg-dta-tier-dev \
     --template-file sub-vending-app/infrastructure/app-services.bicep \
     --parameters location=eastus \
     --parameters subscriptionId=*** \
@@ -225,14 +225,14 @@ Run azure/webapps-deploy@v3
 🔍 Validating backend App Service: api-subvending-001
 
 
-+ az webapp show --name api-subvending-001 --resource-group sql-rgp-01 --query state -o tsv --verbose
++ az webapp show --name api-subvending-001 --resource-group rg-dta-tier-dev --query state -o tsv --verbose
 
 Backend App Service status: Running
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 🔍 Validating frontend App Service: app-subvending-001
 
 
-+ az webapp show --name app-subvending-001 --resource-group sql-rgp-01 --query state -o tsv --verbose
++ az webapp show --name app-subvending-001 --resource-group rg-dta-tier-dev --query state -o tsv --verbose
 
 Frontend App Service status: Running
 ✅ Both App Services exist and are ready for deployment
@@ -355,7 +355,7 @@ echo "━━━━━━━━━━━━━━━━━━━━━━━━�
 
 ```
 Azure Subscription
-└── Resource Group: sql-rgp-01 (eastus)
+└── Resource Group: rg-dta-tier-dev (eastus)
     ├── App Service Plan: plan-subvending-backend
     │   ├── SKU: S1 Standard
     │   ├── OS: Linux

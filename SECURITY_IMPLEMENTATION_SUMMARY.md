@@ -103,7 +103,7 @@ During routine security audit on November 11, 2025:
 ```
 Name:              kv-subvending-001
 Location:          eastus
-Resource Group:    sql-rgp-01
+Resource Group:    rg-dta-tier-dev
 Subscription:      976c53b8-965c-4f97-ab51-993195a8623c
 RBAC Authorization: ✅ ENABLED
 Tenant:            54d665dd-30f1-45c5-a8d5-d6ffcdb518f9
@@ -143,7 +143,7 @@ Tenant:            54d665dd-30f1-45c5-a8d5-d6ffcdb518f9
 Principal:    autocloudarc@autocloudarc.dev
 Object ID:    1c928d69-50e7-4ffe-a193-f1dbc9ec2ff9
 Role:         Key Vault Secrets Officer
-Scope:        /subscriptions/.../resourceGroups/sql-rgp-01/providers/Microsoft.KeyVault/vaults/kv-subvending-001
+Scope:        /subscriptions/.../resourceGroups/rg-dta-tier-dev/providers/Microsoft.KeyVault/vaults/kv-subvending-001
 Permissions:  Create, read, update, delete secrets
 Created:      2025-11-11 13:44:54 UTC
 
@@ -158,7 +158,7 @@ Principal:    Application (GitHub Actions)
 Object ID:    cd4dec0b-f1a0-4da6-834e-834d115296f4
 Client ID:    e2b32ec9-ce30-4807-b58c-77c25dbd321c
 Role:         Key Vault Secrets User
-Scope:        /subscriptions/.../resourceGroups/sql-rgp-01/providers/Microsoft.KeyVault/vaults/kv-subvending-001
+Scope:        /subscriptions/.../resourceGroups/rg-dta-tier-dev/providers/Microsoft.KeyVault/vaults/kv-subvending-001
 Permissions:  Read secrets (least privilege)
 Created:      2025-11-11 13:46:03 UTC
 
@@ -342,7 +342,7 @@ db-user      True      2025-11-11T13:45:38Z
 az role assignment create \
   --role "Key Vault Secrets Officer" \
   --assignee autocloudarc@autocloudarc.dev \
-  --scope /subscriptions/976c53b8-965c-4f97-ab51-993195a8623c/resourceGroups/sql-rgp-01/providers/Microsoft.KeyVault/vaults/kv-subvending-001
+  --scope /subscriptions/976c53b8-965c-4f97-ab51-993195a8623c/resourceGroups/rg-dta-tier-dev/providers/Microsoft.KeyVault/vaults/kv-subvending-001
 
 
 ```
@@ -358,7 +358,7 @@ az role assignment create \
 az role assignment create \
   --role "Key Vault Secrets User" \
   --assignee e2b32ec9-ce30-4807-b58c-77c25dbd321c \
-  --scope /subscriptions/976c53b8-965c-4f97-ab51-993195a8623c/resourceGroups/sql-rgp-01/providers/Microsoft.KeyVault/vaults/kv-subvending-001
+  --scope /subscriptions/976c53b8-965c-4f97-ab51-993195a8623c/resourceGroups/rg-dta-tier-dev/providers/Microsoft.KeyVault/vaults/kv-subvending-001
 
 
 ```
@@ -927,7 +927,7 @@ $env:AZURE_KEY_VAULT_NAME = "kv-subvending-001"
 
 # Verify RBAC role assignment
 
-az role assignment list --scope /subscriptions/YOUR_SUBSCRIPTION/resourceGroups/sql-rgp-01/providers/Microsoft.KeyVault/vaults/kv-subvending-001
+az role assignment list --scope /subscriptions/YOUR_SUBSCRIPTION/resourceGroups/rg-dta-tier-dev/providers/Microsoft.KeyVault/vaults/kv-subvending-001
 
 
 
@@ -936,7 +936,7 @@ az role assignment list --scope /subscriptions/YOUR_SUBSCRIPTION/resourceGroups/
 az role assignment create \
   --role "Key Vault Secrets User" \
   --assignee e2b32ec9-ce30-4807-b58c-77c25dbd321c \
-  --scope /subscriptions/976c53b8-965c-4f97-ab51-993195a8623c/resourceGroups/sql-rgp-01/providers/Microsoft.KeyVault/vaults/kv-subvending-001
+  --scope /subscriptions/976c53b8-965c-4f97-ab51-993195a8623c/resourceGroups/rg-dta-tier-dev/providers/Microsoft.KeyVault/vaults/kv-subvending-001
 
 
 ```
@@ -1334,7 +1334,7 @@ az keyvault secret list --vault-name kv-subvending-001
 
 # View RBAC assignments
 
-az role assignment list --scope /subscriptions/976c53b8-965c-4f97-ab51-993195a8623c/resourceGroups/sql-rgp-01
+az role assignment list --scope /subscriptions/976c53b8-965c-4f97-ab51-993195a8623c/resourceGroups/rg-dta-tier-dev
 
 
 ```

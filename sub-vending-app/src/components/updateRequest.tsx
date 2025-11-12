@@ -31,8 +31,8 @@ interface UpdateRequestProps {
   requestId?: number;
 }
 
-const UpdateRequest: React.FC<UpdateRequestProps> = ({ 
-  requestId: propRequestId 
+const UpdateRequest: React.FC<UpdateRequestProps> = ({
+  requestId: propRequestId
 }) => {
   const [requestId, setRequestId] = useState(propRequestId?.toString() || '');
   const [formData, setFormData] = useState<RequestFormData>({
@@ -63,6 +63,9 @@ const UpdateRequest: React.FC<UpdateRequestProps> = ({
   const [messageType, setMessageType] = useState<'success' | 'error' | 'info'>('info');
   const [requestFound, setRequestFound] = useState(false);
   const [apiConnected, setApiConnected] = useState<boolean | null>(null);
+  const [showRejectModal, setShowRejectModal] = useState(false);
+  const [rejectionReason, setRejectionReason] = useState('');
+  const [actionLoading, setActionLoading] = useState(false);
 
   // Test API connection on component mount
   useEffect(() => {
@@ -78,7 +81,7 @@ const UpdateRequest: React.FC<UpdateRequestProps> = ({
         setApiConnected(false);
       }
     };
-    
+
     testApiConnection();
   }, []);
 
@@ -94,11 +97,11 @@ const UpdateRequest: React.FC<UpdateRequestProps> = ({
 
     try {
       const response = await requestService.getRequest(parseInt(requestId));
-      
+
       if (response.success && response.data) {
         // Populate form with the retrieved data
         const data = response.data as Record<string, unknown>; // Type assertion for database record
-        
+
         console.log('📊 Raw database data:', data);
         console.log('🏷️ Metadata values:', {
           tag_owner: data.tag_owner,
@@ -108,7 +111,7 @@ const UpdateRequest: React.FC<UpdateRequestProps> = ({
           tag_business_impact: data.tag_business_impact,
           tag_data_sensitivity: data.tag_data_sensitivity
         });
-        
+
         setFormData({
           id: Number(data.id) || 0,
           requester: {
@@ -131,7 +134,7 @@ const UpdateRequest: React.FC<UpdateRequestProps> = ({
           tagBusinessImpact: (data.tag_business_impact as 'Low' | 'Medium' | 'High' | 'Critical') || 'Medium',
           tagDataSensitivity: (data.tag_data_sensitivity as 'Public' | 'Internal' | 'Confidential' | 'Restricted') || 'Internal'
         });
-        
+
         console.log('✅ Form data set with metadata:', {
           tagOwner: String(data.tag_owner || ''),
           tagProjectId: String(data.tag_project_id || ''),
@@ -140,7 +143,7 @@ const UpdateRequest: React.FC<UpdateRequestProps> = ({
           tagBusinessImpact: (data.tag_business_impact as 'Low' | 'Medium' | 'High' | 'Critical') || 'Medium',
           tagDataSensitivity: (data.tag_data_sensitivity as 'Public' | 'Internal' | 'Confidential' | 'Restricted') || 'Internal'
         });
-        
+
         setRequestFound(true);
         setMessage(`Request ${requestId} loaded successfully`);
         setMessageType('success');
@@ -160,7 +163,7 @@ const UpdateRequest: React.FC<UpdateRequestProps> = ({
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
-    
+
     if (name.includes('.')) {
       // Handle nested object properties (e.g., "requester.name")
       const [parent, child] = name.split('.');
@@ -213,7 +216,7 @@ const UpdateRequest: React.FC<UpdateRequestProps> = ({
       };
 
       const response = await requestService.updateRequest(formData.id, updateData as Record<string, unknown>);
-      
+
       if (response.success) {
         setMessage(`Request ${formData.id} updated successfully`);
         setMessageType('success');
@@ -227,6 +230,83 @@ const UpdateRequest: React.FC<UpdateRequestProps> = ({
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleApprove = async () => {
+    if (!formData.id) {
+      setMessage('No request loaded to approve');
+      setMessageType('error');
+      return;
+    }
+
+    if (!confirm('Are you sure you want to approve this request?')) {
+      return;
+    }
+
+    setActionLoading(true);
+    try {
+      const response = await requestService.updateRequestStatus(formData.id, 'approved');
+
+      if (response.success) {
+        setMessage(`Request ${formData.id} approved successfully!`);
+        setMessageType('success');
+        // Reload the request to show updated status
+        await handleSearchRequest();
+      } else {
+        setMessage('Failed to approve request: ' + response.error);
+        setMessageType('error');
+      }
+    } catch (error) {
+      setMessage(`Error approving request: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      setMessageType('error');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleRejectClick = () => {
+    if (!formData.id) {
+      setMessage('No request loaded to reject');
+      setMessageType('error');
+      return;
+    }
+    setShowRejectModal(true);
+  };
+
+  const handleRejectConfirm = async () => {
+    if (!rejectionReason.trim()) {
+      alert('Please provide a reason for rejection');
+      return;
+    }
+
+    if (!formData.id) return;
+
+    setActionLoading(true);
+    try {
+      const response = await requestService.updateRequestStatus(formData.id, 'rejected');
+
+      if (response.success) {
+        setMessage(`Request ${formData.id} rejected successfully. Reason: ${rejectionReason}`);
+        setMessageType('success');
+        setShowRejectModal(false);
+        setRejectionReason('');
+        // Reload the request to show updated status
+        await handleSearchRequest();
+      } else {
+        setMessage('Failed to reject request: ' + response.error);
+        setMessageType('error');
+      }
+    } catch (error) {
+      setMessage(`Error rejecting request: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      setMessageType('error');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleRejectCancel = () => {
+    setShowRejectModal(false);
+    setRejectionReason('');
   };
 
   const handleReset = () => {
@@ -259,21 +339,21 @@ const UpdateRequest: React.FC<UpdateRequestProps> = ({
   return (
     <div className="update-request-container">
       <h1>Update Subscription Request</h1>
-      
+
       {/* API Connection Status */}
       {apiConnected === false && (
         <div className="message error">
           ⚠️ Cannot connect to API server. Please ensure the server is running on port 3001.
         </div>
       )}
-      
+
       {/* Message Display */}
       {message && (
         <div className={`message ${messageType}`}>
           {message}
         </div>
       )}
-      
+
       {/* Search Section */}
       <section className="search-section">
         <h2>Find Request</h2>
@@ -293,16 +373,16 @@ const UpdateRequest: React.FC<UpdateRequestProps> = ({
             </div>
           </div>
           <div className="search-controls">
-            <button 
-              type="button" 
+            <button
+              type="button"
               onClick={handleSearchRequest}
               disabled={searching || !requestId.trim() || apiConnected === false}
               className="search-btn"
             >
               {searching ? 'Searching...' : 'Search Request'}
             </button>
-            <button 
-              type="button" 
+            <button
+              type="button"
               onClick={handleReset}
               className="reset-btn"
             >
@@ -329,7 +409,7 @@ const UpdateRequest: React.FC<UpdateRequestProps> = ({
                 required
               />
             </div>
-            
+
             <div className="form-group">
               <label htmlFor="businessUnit">Business Unit *</label>
               <input
@@ -341,7 +421,7 @@ const UpdateRequest: React.FC<UpdateRequestProps> = ({
                 required
               />
             </div>
-            
+
             <div className="form-group">
               <label htmlFor="environment">Environment *</label>
               <select
@@ -359,7 +439,7 @@ const UpdateRequest: React.FC<UpdateRequestProps> = ({
                 <option value="prd">Production</option>
               </select>
             </div>
-            
+
             <div className="form-group">
               <label htmlFor="region">Region *</label>
               <input
@@ -372,7 +452,7 @@ const UpdateRequest: React.FC<UpdateRequestProps> = ({
                 required
               />
             </div>
-            
+
             <div className="form-group">
               <label htmlFor="monthlyBudgetEstimate">Monthly Budget Estimate *</label>
               <input
@@ -400,7 +480,7 @@ const UpdateRequest: React.FC<UpdateRequestProps> = ({
                 required
               />
             </div>
-            
+
             <div className="form-group">
               <label htmlFor="requester.email">Requester Email *</label>
               <input
@@ -412,7 +492,7 @@ const UpdateRequest: React.FC<UpdateRequestProps> = ({
                 required
               />
             </div>
-            
+
             <div className="form-group">
               <label htmlFor="requester.department">Department *</label>
               <input
@@ -437,7 +517,7 @@ const UpdateRequest: React.FC<UpdateRequestProps> = ({
                 placeholder="Describe the reason for this subscription request"
               />
             </div>
-            
+
             <div className="form-group">
               <label htmlFor="notes">Notes</label>
               <textarea
@@ -464,7 +544,7 @@ const UpdateRequest: React.FC<UpdateRequestProps> = ({
                 required
               />
             </div>
-            
+
             <div className="form-group">
               <label htmlFor="tagProjectId">Project ID *</label>
               <input
@@ -477,7 +557,7 @@ const UpdateRequest: React.FC<UpdateRequestProps> = ({
                 required
               />
             </div>
-            
+
             <div className="form-group">
               <label htmlFor="tagProjectName">Project Name *</label>
               <input
@@ -490,7 +570,7 @@ const UpdateRequest: React.FC<UpdateRequestProps> = ({
                 required
               />
             </div>
-            
+
             <div className="form-group">
               <label htmlFor="tagCostCenter">Cost Center *</label>
               <input
@@ -503,7 +583,7 @@ const UpdateRequest: React.FC<UpdateRequestProps> = ({
                 required
               />
             </div>
-            
+
             <div className="form-group">
               <label htmlFor="tagBusinessImpact">Business Impact *</label>
               <select
@@ -519,7 +599,7 @@ const UpdateRequest: React.FC<UpdateRequestProps> = ({
                 <option value="Critical">Critical</option>
               </select>
             </div>
-            
+
             <div className="form-group">
               <label htmlFor="tagDataSensitivity">Data Sensitivity *</label>
               <select
@@ -536,18 +616,43 @@ const UpdateRequest: React.FC<UpdateRequestProps> = ({
               </select>
             </div>
 
+            {/* Approval Actions - Only show for pending requests */}
+            {formData.id && (requestFound && formData.id !== undefined) && (
+              <div className="approval-section">
+                <h3>Request Actions</h3>
+                <div className="approval-buttons">
+                  <button
+                    type="button"
+                    onClick={handleApprove}
+                    disabled={actionLoading || loading}
+                    className="approve-action-btn"
+                  >
+                    {actionLoading ? 'Processing...' : '✓ Approve Request'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleRejectClick}
+                    disabled={actionLoading || loading}
+                    className="reject-action-btn"
+                  >
+                    {actionLoading ? 'Processing...' : '✗ Reject Request'}
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* Action Buttons */}
             <div className="search-controls">
-              <button 
-                type="button" 
+              <button
+                type="button"
                 onClick={handleUpdateRequest}
                 disabled={loading || !formData.id}
                 className="search-btn"
               >
                 {loading ? 'Updating...' : 'Update Request'}
               </button>
-              <button 
-                type="button" 
+              <button
+                type="button"
                 onClick={handleReset}
                 className="reset-btn"
               >
@@ -567,6 +672,50 @@ const UpdateRequest: React.FC<UpdateRequestProps> = ({
         <p>Request Found: {requestFound ? 'Yes' : 'No'}</p>
         <p>Loading: {loading ? 'Yes' : 'No'}</p>
       </section>
+
+      {/* Rejection Modal */}
+      {showRejectModal && (
+        <div className="modal-overlay" onClick={handleRejectCancel}>
+          <div className="modal-content rejection-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2>Reject Request</h2>
+              <button
+                onClick={handleRejectCancel}
+                className="close-btn"
+              >
+                ×
+              </button>
+            </div>
+            <div className="modal-body">
+              <p className="rejection-warning">Please provide a reason for rejecting request #{formData.id}:</p>
+              <textarea
+                className="rejection-reason-input"
+                value={rejectionReason}
+                onChange={(e) => setRejectionReason(e.target.value)}
+                placeholder="Enter rejection reason (required)..."
+                rows={5}
+                autoFocus
+              />
+            </div>
+            <div className="modal-footer">
+              <button
+                onClick={handleRejectConfirm}
+                className="reject-btn"
+                disabled={!rejectionReason.trim() || actionLoading}
+              >
+                {actionLoading ? 'Rejecting...' : 'Confirm Rejection'}
+              </button>
+              <button
+                onClick={handleRejectCancel}
+                className="secondary-btn"
+                disabled={actionLoading}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
